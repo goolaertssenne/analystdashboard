@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Analyst-Actions dashboard</title>
+<style>
+:root{--bg:#fff;--card:#f3f4f7;--fg:#131722;--mut:#6a6d78;--line:#e0e3eb;--up:#089981;--dn:#f23645;--warn:#f59e0b}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:#131722;--fg:#d1d4dc;--mut:#868993;--line:#2a2e39}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:14px 20px;border-bottom:1px solid var(--line)}
+h1{font-size:16px;margin:0;flex:1}select{background:var(--card);color:var(--fg);border:1px solid var(--line);border-radius:6px;padding:7px 10px;font-size:14px}
+main{max-width:1100px;margin:0 auto;padding:16px 20px}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:14px}
+.k{background:var(--card);border-radius:8px;padding:10px 12px}.k b{display:block;font-size:19px}.k span{color:var(--mut);font-size:12px}
+.row{display:grid;grid-template-columns:2fr 1fr;gap:14px}@media(max-width:800px){.row{grid-template-columns:1fr}}
+.box{background:var(--card);border-radius:8px;padding:12px 14px;margin-bottom:14px;overflow-x:auto}.box h2{font-size:14px;margin:0 0 8px}
+table{width:100%;border-collapse:collapse;font-size:13px}th{color:var(--mut);font-weight:500;text-align:left}td,th{padding:6px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.up{color:var(--up)}.dn{color:var(--dn)}.m{color:var(--mut)}.bd{font-size:11px;padding:2px 6px;border-radius:4px;background:var(--line)}
+.warn{border-left:3px solid var(--warn);background:var(--card);padding:8px 12px;margin-bottom:14px;border-radius:4px}
+.bar{display:flex;align-items:center;gap:8px;margin:6px 0}.bar em{flex:1;background:var(--line);border-radius:4px;height:8px;overflow:hidden}.bar i{display:block;height:8px}
+tr.c{cursor:pointer}tr.c:hover{background:var(--line)}svg text{fill:var(--mut);font-size:11px}
+</style></head><body>
+<header><h1>Analyst-Actions dashboard</h1><span class="m" id="gen"></span><select id="sel"></select></header>
+<main id="app"></main>
+<script id="d" type="application/json">__DATA__</script>
+<script>
+const D=JSON.parse(document.getElementById('d').textContent),$=s=>document.querySelector(s),sel=$('#sel');
+const n=(x,d=2)=>x==null?'n.v.t.':Number(x).toLocaleString('nl-BE',{minimumFractionDigits:d,maximumFractionDigits:d});
+const sg=x=>(x>0?'+':'')+n(x,1)+'%',p=x=>x==null?'n.v.t.':`<span class="${x>=0?'up':'dn'}">${sg(x)}</span>`;
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const lab=s=>s==null?'n.v.t.':s<=1.5?'Strong buy':s<=2.5?'Buy':s<=3.5?'Hold':s<=4.5?'Sell':'Strong sell';
+const bd=e=>e.action=='up'?'UPGRADE':e.action=='down'?'DOWNGRADE':e.action=='init'?'INITIATE':e.cur&&e.prior&&e.cur>e.prior?'PT RAISE':e.cur&&e.prior&&e.cur<e.prior?'PT CUT':e.action=='reit'?'REITERATE':'MAINTAIN';
+function tgt(t){const f=t.fresh365||{};return f.n>=8?{m:f.mean,lo:f.low,hi:f.high,src:`fresh 365d, n=${f.n}`}:{m:t.targets.mean,lo:t.targets.low,hi:t.targets.high,src:'Yahoo'}}
+const upside=(t,g)=>g.m&&t.price?(g.m/t.price-1)*100:null;
+sel.innerHTML='<option value="">Watchlist-overzicht</option>'+D.tickers.map(t=>`<option>${esc(t.ticker)}</option>`).join('');
+$('#gen').textContent='Bijgewerkt: '+D.generated;sel.onchange=()=>draw();
+
+function over(){const r=D.tickers.map(t=>{const g=tgt(t),a=t.act,s=t.rev_snap||{};
+return `<tr class=c data-t="${esc(t.ticker)}"><td><b>${esc(t.ticker)}</b><td>${n(t.price)}<td>${n(g.m)}<td>${p(upside(t,g))}<td>${t.dispersion_pct==null?'n.v.t.':n(t.dispersion_pct,0)+'%'}<td>${lab(t.ratings&&t.ratings.score)}<td><span class=up>${a.raises}</span> / <span class=dn>${a.cuts}</span> / ${a.flat}<td>${a.net>0?'+':''}${a.net}<td>${p(s.d30)}<td>${p(s.d90)}</tr>`}).join('');
+$('#app').innerHTML=`<div class=box><h2>Watchlist (${D.tickers.length}) - klik een rij voor details</h2><table><tr><th>Ticker<th>Koers<th>Avg target<th>Upside<th>Dispersie<th>Rating<th>Raises / cuts / flat 90d<th>Netto up/down<th>Rev 30d<th>Rev 90d</tr>${r}</table></div>`;
+document.querySelectorAll('tr.c').forEach(e=>e.onclick=()=>{sel.value=e.dataset.t;draw()})}
+
+function fan(t,g){const H=t.history||[];if(!H.length||!g.m)return'<p class=m>Geen koershistorie beschikbaar.</p>';
+const W=720,Ht=270,L=8,R=150,T=12,B=22,pr=t.price||H[H.length-1][1],d0=new Date(H[0][0]).getTime(),dn=new Date(H[H.length-1][0]).getTime(),d1=dn+365*864e5;
+const ys=H.map(h=>h[1]).concat([g.lo,g.hi,pr]),mn=Math.min(...ys)*.95,mx=Math.max(...ys)*1.05;
+const X=d=>L+(d-d0)/(d1-d0)*(W-L-R),Y=v=>T+(1-(v-mn)/(mx-mn))*(Ht-T-B),x0=X(dn),x1=X(d1),y0=Y(pr);
+const line=H.map((h,i)=>(i?'L':'M')+X(new Date(h[0]).getTime()).toFixed(1)+' '+Y(h[1]).toFixed(1)).join('');
+let grid='';for(let i=0;i<=4;i++){const v=mn+(mx-mn)*i/4;grid+=`<line x1="${L}" x2="${x1}" y1="${Y(v)}" y2="${Y(v)}" stroke="var(--line)"/><text x="${L+2}" y="${Y(v)-3}">${n(v,0)}</text>`}
+for(let y=new Date(d0).getFullYear()+1;y<=new Date(d1).getFullYear();y++)grid+=`<text x="${X(new Date(y,0,1).getTime())}" y="${Ht-6}" text-anchor="middle">${y}</text>`;
+const lb=(v,tx,c)=>`<line x1="${x0}" y1="${y0}" x2="${x1}" y2="${Y(v)}" stroke="${c}" stroke-dasharray="3 3"/><rect x="${x1+4}" y="${Y(v)-9}" width="142" height="18" rx="3" fill="${c}"/><text x="${x1+9}" y="${Y(v)+4}" style="fill:#fff">${tx} ${n(v)} (${sg((v/pr-1)*100)})</text>`;
+return `<svg viewBox="0 0 ${W} ${Ht}" style="width:100%;height:auto">${grid}<path d="M${x0} ${y0}L${x1} ${Y(g.hi)}L${x1} ${Y(g.lo)}Z" fill="#089981" opacity=".13"/><path d="${line}" fill="none" stroke="#2962ff" stroke-width="2"/>${lb(g.hi,'Max','#089981')}${lb(g.m,'Avg','#2962ff')}${lb(g.lo,'Min','#868993')}<circle cx="${x0}" cy="${y0}" r="3.5" fill="#2962ff"/></svg>`}
+
+function hist(t){const S=(t.snaps||[]).filter(s=>s.f_mean);if(S.length<2)return`<p class=m>Nog te weinig snapshots (${(t.snaps||[]).length}). Wekelijks draaien bouwt de reeks op.</p>`;
+const W=420,Ht=170,L=40,B=22,T=8,R=8,tm=s=>new Date(s.snap_date).getTime(),xs=S.map(tm),x0=Math.min(...xs),x1=Math.max(...xs);
+const all=S.flatMap(s=>[s.f_low,s.f_mean,s.f_high]).filter(Boolean),mn=Math.min(...all)*.97,mx=Math.max(...all)*1.03;
+const X=d=>L+(d-x0)/((x1-x0)||1)*(W-L-R),Y=v=>T+(1-(v-mn)/(mx-mn))*(Ht-T-B);
+const ln=(k,c)=>`<path d="${S.filter(s=>s[k]).map((s,i)=>(i?'L':'M')+X(tm(s)).toFixed(1)+' '+Y(s[k]).toFixed(1)).join('')}" fill="none" stroke="${c}" stroke-width="2"/>`;
+return `<svg viewBox="0 0 ${W} ${Ht}" style="width:100%">${ln('f_high','#089981')}${ln('f_mean','#2962ff')}${ln('f_low','#f23645')}<text x="${L-4}" y="${T+8}" text-anchor="end">${n(mx,0)}</text><text x="${L-4}" y="${Y(mn)}" text-anchor="end">${n(mn,0)}</text><text x="${L}" y="${Ht-6}">${S[0].snap_date}</text><text x="${W-R}" y="${Ht-6}" text-anchor="end">${S[S.length-1].snap_date}</text></svg>`}
+
+function one(t){const g=tgt(t),a=t.act,f=t.fresh365||{},y=t.targets,s=t.rev_snap||{},r=t.ratings,src=f.yahoo_low_src,stale=f.n>=8&&y.low&&Math.abs(y.low/f.low-1)>.15;
+const k=(l,v)=>`<div class=k><span>${l}</span><b>${v}</b></div>`;
+const bars=r?[['Strong buy','strongBuy','#089981'],['Buy','buy','#4cc9b0'],['Hold','hold','#868993'],['Sell','sell','#f5a623'],['Strong sell','strongSell','#f23645']].map(([l,c,col])=>`<div class=bar><span style="width:80px">${l}</span><em><i style="width:${r.counts[c]/r.total*100}%;background:${col}"></i></em><span>${r.counts[c]}</span></div>`).join(''):'<p class=m>Geen ratings.</p>';
+const fr=a.firms.map(x=>`<tr><td>${x.date}<td>${esc(x.firm)}<td>$${n(x.from,0)} → $${n(x.to,0)}<td>${p(x.pct)}</tr>`).join('');
+const ev=a.recent.map(e=>`<tr><td>${e.date}<td>${esc(e.firm)}<td><span class=bd>${bd(e)}</span><td>${esc(e.from)} → ${esc(e.to)}<td>${e.cur?(e.prior&&e.prior!=e.cur?`$${n(e.prior,0)} → <span class="${e.cur>e.prior?'up':'dn'}">$${n(e.cur,0)}</span>`:`$${n(e.cur,0)}`):''}</tr>`).join('');
+$('#app').innerHTML=`${stale?`<div class=warn>Yahoo-low ${n(y.low)} genegeerd${src?` (${esc(src.firm)}, ${src.age_days}d oud)`:''}; fresh low ${n(f.low)}.</div>`:''}
+<div class=kpis>${k('Koers',n(t.price))}${k('Avg target',n(g.m))}${k('Upside',p(upside(t,g)))}${k('Dispersie',t.dispersion_pct==null?'n.v.t.':n(t.dispersion_pct,0)+'%')}${k('Analisten',t.n_analysts??'n.v.t.')}${k('Raises / cuts / flat 90d',`<span class=up>${a.raises}</span> / <span class=dn>${a.cuts}</span> / ${a.flat}`)}${k('Rev avg 30d / 90d',`${p(s.d30)} / ${p(s.d90)}`)}</div>
+<div class=row><div class=box><h2>Koersdoel 1 jaar (bron: ${g.src})</h2>${fan(t,g)}</div><div class=box><h2>Analistenrating: ${lab(r&&r.score)}</h2>${bars}<p class=m>Yahoo-classificatie; niet vergelijkbaar met TradingView.</p></div></div>
+<div class=row><div class=box><h2>Target-revisie per firma (90d)</h2><table><tr><th>Laatste<th>Firma<th>Target<th>Δ</tr>${fr}</table></div><div class=box><h2>Fresh high / avg / low per snapshot</h2>${hist(t)}</div></div>
+<div class=box><h2>Recente analistenacties</h2><table><tr><th>Datum<th>Firma<th>Actie<th>Rating<th>Target</tr>${ev}</table></div>`}
+
+function draw(){const t=D.tickers.find(x=>x.ticker==sel.value);t?one(t):over()}draw();
+</script></body></html>
