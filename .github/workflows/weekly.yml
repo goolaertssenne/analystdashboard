@@ -1,0 +1,31 @@
+name: weekly-analyst
+on:
+  schedule:
+    - cron: "0 7 * * 0"        # elke zondag 07:00 UTC
+  workflow_dispatch:           # handmatig starten via tabblad Actions
+  push:
+    paths: [watchlist.txt, analyst.py, report_template.html]   # site direct vernieuwen na een wijziging
+permissions:
+  contents: write
+concurrency:
+  group: weekly-analyst
+  cancel-in-progress: false
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python analyst.py --watchlist watchlist.txt --quiet --db data/analyst_snapshots.db --html docs/index.html --export-csv docs/export
+      - name: Commit resultaat
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add data docs
+          git diff --staged --quiet || git commit -m "snapshot $(date -u +%F)"
+          git pull --rebase
+          git push
